@@ -32,11 +32,43 @@ app.get('/', (req, res) => {
 const database = client.db("equipment_rental");
 const equipments = database.collection("equipments");
 
+app.get('/all-equipments', async (req, res) => {
+  const result = await equipments.find(
+    {},
+    {
+      projection: {
+        owner: 0
+      }
+    }
+  ).toArray();
+
+  res.send(result);
+});
+
+app.get('/equipments/pending', async (req, res) => {
+  const result = await equipments
+    .find({ status: "pending" })
+    .toArray();
+
+  res.send(result);
+});
+
 app.get('/equipments', async (req, res) => {
   const cursor = equipments.find({});
   const result = await cursor.toArray();
   res.send(result);
 })
+
+app.get('/owner-equipments', async (req, res) => {
+  const email = req.query.email;
+
+  const result = await equipments
+    .find({ "owner.email": email })
+    .toArray();
+
+  res.send(result);
+});
+
 const users = database.collection("user");
 
 app.get('/owner', async (req, res) => {
