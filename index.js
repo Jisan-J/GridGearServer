@@ -26,12 +26,28 @@ export async function connectToMongoDB() {
 }
 
 
+
+
 const database = client.db("equipment_rental");
 const equipments = database.collection("equipments");
+const bookings = database.collection("bookings");
+
+
+
+
+
 
 app.get('/', (req, res) => {
   res.send('Hello World!')
 })
+
+
+
+
+
+
+
+
 
 app.get('/all-equipments', async (req, res) => {
   const result = await equipments.find({}).toArray();
@@ -161,6 +177,10 @@ app.get('/home-equipments', async (req, res) => {
 
 });
 
+
+
+
+
 app.get('/owner-equipments', async (req, res) => {
   const email = req.query.email;
 
@@ -201,9 +221,161 @@ app.post("/equipments", async (req, res) => {
 
 
 
+/* booking */
 
+app.post("/bookings", async (req, res) => {
+  try {
+    const bookingData = req.body;
 
+    const {
+      equipmentId,
+      quantity,
+      startDate,
+      endDate,
+      phone,
+      deliveryAddress,
+      specialInstructions
+    } = bookingData;
 
+    // Validate required fields
+    if (
+      !equipmentId ||
+      !quantity ||
+      !startDate ||
+      !endDate ||
+      !phone ||
+      !deliveryAddress
+    ) {
+      return res.status(400).send({
+        success: false,
+        message: "Please provide all required information"
+      });
+    }
+
+    // Validate equipment ID
+    if (!ObjectId.isValid(equipmentId)) {
+      return res.status(400).send({
+        success: false,
+        message: "Invalid equipment ID"
+      });
+    }
+
+    // Find equipment from database
+    const equipment = await equipments.findOne({
+      _id: new ObjectId(equipmentId),
+      status: "approved"
+    });
+
+    if (!equipment) {
+      return res.status(404).send({
+        success: false,
+        message: "Equipment not found"
+      });
+    }
+
+    const bookingQuantity = Number(quantity);
+
+    if (
+      !Number.isInteger(bookingQuantity) ||
+      bookingQuantity < 1 ||
+      bookingQuantity > equipment.availableQuantity
+    ) {
+      return res.status(400).send({
+        success: false,
+        message: "Invalid quantity"
+      });
+    }
+
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(startDate) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(endDate) ||
+      endDate < startDate ||
+      startDate < new Date().toISOString().slice(0, 10)
+    ) {
+      return res.status(400).send({
+        success: false,
+        message: "Invalid rental dates"
+      });
+    }
+
+    // Create booking document
+    const newBooking = {
+      equipmentId: equipment._id.toString(),
+      equipmentName: equipment.name,
+      equipmentImage: equipment.image,
+
+      rentalPrice: equipment.rentalPrice,
+      rentalType: equipment.rentalType,
+
+      customer: bookingData.customer,
+
+      owner: equipment.owner,
+
+      quantity: bookingQuantity,
+      startDate,
+      endDate,
+
+      phone,
+      deliveryAddress,
+      specialInstructions: specialInstructions || "",
+
+      // Temporary calculation: price per rental period
+      totalPrice: equipment.rentalPrice * bookingQuantity,
+
+      payment: {
+        status: "unpaid",
+        transactionId: null
+      },
+
+      createdAt: new Date()
+    };
+
+    const result = await bookings.insertOne(newBooking);
+
+    res.status(201).send({
+      success: true,
+      message: "Booking created successfully",
+      insertedId: result.insertedId
+    });
+
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).send({
+      success: false,
+      message: "Failed to create booking"
+    });
+  }
+});
+
+/* eta customer email die equipment filter kora j k koita oder dice */
+app.get("/customer-bookings", async (req, res) => {
+    try {
+        const email = req.query.email;
+
+        if (!email) {
+            return res.status(400).send({
+                success: false,
+                message: "Email is required",
+            });
+        }
+
+        const result = await bookings
+            .find({ "customer.email": email })
+            .sort({ createdAt: -1 })
+            .toArray();
+
+        res.send(result);
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).send({
+            success: false,
+            message: "Failed to get customer bookings",
+        });
+    }
+});
 
 app.patch('/equipments/approve/:id', async (req, res) => {
   const id = req.params.id;
@@ -288,8 +460,13 @@ app.patch("/equipments/:id", async (req, res) => {
     });
   }
 });
-app.listen(port, () => {
-  console.log(`Example app listening on port ${port}`)
-})
+
+
+
+connectToMongoDB().then(() => {
+  app.listen(port, () => {
+    console.log(`Server running on port ${port}`);
+  });
+});
 
 export default app;
