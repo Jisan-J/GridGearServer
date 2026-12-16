@@ -26,23 +26,15 @@ export async function connectToMongoDB() {
 }
 
 
+const database = client.db("equipment_rental");
+const equipments = database.collection("equipments");
+
 app.get('/', (req, res) => {
   res.send('Hello World!')
 })
 
-const database = client.db("equipment_rental");
-const equipments = database.collection("equipments");
-
 app.get('/all-equipments', async (req, res) => {
-  const result = await equipments.find(
-    {},
-    {
-      projection: {
-        owner: 0
-      }
-    }
-  ).toArray();
-
+  const result = await equipments.find({}).toArray();
   res.send(result);
 });
 
@@ -124,9 +116,24 @@ app.get('/equipments', async (req, res) => {
     ];
 }
   }
-  const cursor = equipments.find(query);
+  // Sorting condition
+  let sort = {};
 
-  const result = await cursor.toArray();
+  if (req.query.sort === "low-to-high") {
+    sort = { rentalPrice: 1 };
+  } 
+  else if (req.query.sort === "high-to-low") {
+    sort = { rentalPrice: -1 };
+  } 
+  else if (req.query.sort === "recent") {
+    sort = { _id: -1 };
+  }
+
+  const result = await equipments
+    .find(query)
+    .sort(sort)
+    .toArray();
+
   res.send(result);
 })
 
